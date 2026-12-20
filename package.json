@@ -12,7 +12,7 @@
     "playground": "node scripts/playground.mjs",
     "build:release": "PT_SERVER=https://postern.dahp.io node scripts/build.mjs",
     "package": "npm run build:release && node scripts/package.mjs",
-    "deploy": "node scripts/deploy.mjs",
+    "deploy": "op run --env-file=scripts/deploy.op.env -- node scripts/deploy.mjs",
     "verify:live": "node scripts/verify-live.mjs",
     "verify": "node test/verify.mjs",
     "vectors": "node scripts/make-vectors.mjs",
