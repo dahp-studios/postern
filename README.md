@@ -178,7 +178,7 @@ Its `workers.dev` address is turned off.
 npm run deploy                                      # builds and deploys the relay and web pages
 PT_SERVER=https://postern.dahp.io npm run test:e2e  # checks the live relay
 npm run package                                     # store zips in dist/ (Chrome/Edge, Firefox, source)
-npm run sdk:pack                                    # dist/dahp-postern-<version>.tgz, then `npm publish` it
+npm run sdk:pack                                    # dist/dahp-postern-<version>.tgz, to inspect before a release
 ```
 
 | Store | Upload | Notes |
@@ -187,9 +187,11 @@ npm run sdk:pack                                    # dist/dahp-postern-<version
 | Microsoft Edge Add-ons | the same zip | Free developer account |
 | addons.mozilla.org | `dist/postern-firefox-<v>.zip` + `dist/postern-source-<v>.zip` | Build steps for reviewers: `npm ci && npm run build:release` |
 | Mac App Store | Xcode archive | `safari/README.md` |
-| npm | `cd packages/postern && npm publish --access public` | Needs the `dahp` npm organisation |
+| npm | Push a tag `npm-v<version>` | GitHub runs the tests, asks for approval, then stages it with provenance; approve on npmjs.com with 2FA to publish |
 
 `npm run package` builds with the production server and refuses to zip a development build.
+
+Changes reach `main` only through pull requests that pass the `test` check (rebase merge).
 
 ## Self-hosting the relay
 
