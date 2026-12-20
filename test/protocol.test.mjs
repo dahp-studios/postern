@@ -224,7 +224,8 @@ test("base64url: only the canonical spelling is accepted", async () => {
 
 test("risky files are recognized by extension, case-insensitively", async () => {
   const { isRiskyFile } = await import("../shared/protocol.js");
-  for (const name of ["setup.exe", "invoice.pdf.EXE", "run.command", "page.html", "image.svg", "x.ps1", "macro.docm", "a.lnk"]) {
+  for (const name of ["setup.exe", "invoice.pdf.EXE", "run.command", "page.html", "image.svg", "x.ps1", "macro.docm", "a.lnk",
+    "setup.exe.", "setup.exe ", "setup.exe. . ", "x.SettingContent-ms", "app.appref-ms", "a.scf", "tool.jnlp", "s.py"]) {
     assert.equal(isRiskyFile(name), true, name);
   }
   for (const name of ["config.json", "notes.txt", "photo.png", "report.pdf", "exe", "file", "", "a.exe.txt"]) {

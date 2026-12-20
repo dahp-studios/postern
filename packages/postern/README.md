@@ -22,7 +22,7 @@ npm install @dahp/postern
 Or with a script tag, which defines `window.Postern`:
 
 ```html
-<script src="https://cdn.jsdelivr.net/npm/@dahp/postern@1.0.6/dist/postern.global.js"
+<script src="https://cdn.jsdelivr.net/npm/@dahp/postern@1.0.7/dist/postern.global.js"
         integrity="sha384-…" crossorigin="anonymous"></script>
 ```
 

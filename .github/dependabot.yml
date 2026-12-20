@@ -41,3 +41,13 @@ updates:
       # Stay on long-term-support Node; odd-numbered majors are short-lived.
       - dependency-name: node
         update-types: ["version-update:semver-major"]
+  # The workflows pin actions to exact commits; this keeps those pins up to date.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      all:
+        patterns: ["*"]

@@ -123,14 +123,17 @@ export function validateItem(item) {
 // Programs, installers, scripts, shortcuts and documents that run code when opened (Windows, macOS,
 // Linux), plus web pages and SVG, which run scripts if opened from disk.
 const RISKY_EXTENSIONS = new Set(
-  ("exe msi msix appx bat cmd com scr pif cpl msc lnk url hta vbs vbe js jse wsf wsh ps1 psm1 reg jar " +
-    "app dmg pkg mpkg command tool workflow scpt terminal sh bash zsh run apk deb rpm appimage desktop " +
-    "html htm xhtml shtml mht mhtml svg iso img vhd vhdx docm dotm xlsm xltm pptm potm chm").split(" "),
+  ("exe msi msix msixbundle appx appxbundle msp bat cmd com scr pif cpl msc lnk url scf inf hta vbs vbe " +
+    "js jse wsf wsh ws ps1 psm1 psd1 reg jar jnlp gadget xll ade adp mde accde appref-ms settingcontent-ms " +
+    "library-ms searchconnector-ms website app dmg pkg mpkg command tool workflow scpt terminal sh bash zsh " +
+    "run py pyw pl rb php apk deb rpm appimage desktop html htm xhtml shtml mht mhtml svg iso img vhd vhdx " +
+    "docm dotm xlsm xltm xlam pptm potm ppam chm").split(" "),
 );
 
 /** True for a file that could run code when opened, so receivers warn before saving it. */
 export function isRiskyFile(name) {
-  const match = /\.([A-Za-z0-9]+)$/.exec(String(name ?? ""));
+  // Windows drops trailing dots and spaces when saving, so "setup.exe." is saved as "setup.exe".
+  const match = /\.([A-Za-z0-9-]+)[.\s]*$/.exec(String(name ?? ""));
   return match !== null && RISKY_EXTENSIONS.has(match[1].toLowerCase());
 }
 
