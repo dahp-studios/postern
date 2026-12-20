@@ -1,7 +1,9 @@
-# Publishes @dahp/postern from a tag like npm-v1.0.6, with an npm provenance attestation that links
+# Stages @dahp/postern from a tag like npm-v1.0.8, with an npm provenance attestation that links
 # the package to this exact commit and workflow run. Uses npm trusted publishing (OIDC): no npm
-# token is stored anywhere. One-time setup on npmjs.com: package @dahp/postern → Settings →
-# Trusted publishing → GitHub Actions: dahp-studios/postern, workflow publish-npm.yml, environment npm.
+# token is stored anywhere. The trusted publisher on npmjs.com (dahp-studios/postern, workflow
+# publish-npm.yml, environment npm) is stage-only: this workflow can't publish by itself. A
+# maintainer approves the staged version on npmjs.com (or `npm stage approve <id>`) with 2FA, and
+# only then does it go live. The GitHub environment "npm" also asks for approval before this runs.
 name: Publish npm package
 
 on:
@@ -32,6 +34,8 @@ jobs:
         run: |
           version=$(node -p 'require("./packages/postern/package.json").version')
           test "npm-v$version" = "$GITHUB_REF_NAME" || { echo "Tag $GITHUB_REF_NAME doesn't match package version $version"; exit 1; }
-      - name: Publish with provenance
+      - name: npm with staged publishing
+        run: npm install -g npm@11.21.3 && npm --version
+      - name: Stage with provenance (approve on npmjs.com to publish)
         working-directory: packages/postern
-        run: npm publish --provenance --access public
+        run: npm stage publish --provenance --access public
