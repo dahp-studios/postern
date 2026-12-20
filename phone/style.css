@@ -215,6 +215,10 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0
 
 /* Blog articles */
 .article .byline { margin: -0.25rem 0 1.5rem; }
+.article .byline a { color: inherit; }
+.article .updates { padding-left: 1.2rem; font-size: 0.9rem; color: var(--muted); }
+.article .updates li { margin-bottom: 0.35rem; }
+.article .updates time { font-weight: 600; color: var(--text); }
 .article h1 { font-size: 1.6rem; line-height: 1.25; }
 .article p, .article li { line-height: 1.65; }
 .article figure { margin: 1.5rem 0; }
