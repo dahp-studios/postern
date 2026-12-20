@@ -23,9 +23,9 @@ jobs:
         with:
           node-version: 24
       - run: npm ci --ignore-scripts
-      - run: npm test
-      - name: Store build
+      - name: Store build (the server-rendering test imports the built npm package)
         run: npm run build:release
+      - run: npm test
       - name: End-to-end against the self-hosted relay
         run: |
           (cd selfhost && npm ci --ignore-scripts --omit=dev)

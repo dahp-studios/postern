@@ -26,12 +26,12 @@ jobs:
           node-version: 24
           registry-url: https://registry.npmjs.org
       - run: npm ci --ignore-scripts
+      - run: npm run build:release
       - run: npm test
       - name: Tag matches the package version
         run: |
           version=$(node -p 'require("./packages/postern/package.json").version')
           test "npm-v$version" = "$GITHUB_REF_NAME" || { echo "Tag $GITHUB_REF_NAME doesn't match package version $version"; exit 1; }
-      - run: npm run build:release
       - name: Publish with provenance
         working-directory: packages/postern
         run: npm publish --provenance --access public

@@ -11,8 +11,8 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const run = (cmd, args, cwd = root) => execFileSync(cmd, args, { cwd, stdio: "inherit", env: process.env });
 
 const { short } = requireReleasableTree();
+run("npm", ["run", "build:release"]); // first: the tests include the built npm package
 run("npm", ["test"]);
-run("npm", ["run", "build:release"]);
 run("npx", ["wrangler", "deploy"], join(root, "relay"));
 const date = new Date().toISOString().slice(0, 10);
 tagAndPush(`relay-${date}-${short}`, `Relay and phone page deployed to postern.dahp.io on ${date}`);
