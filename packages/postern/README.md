@@ -22,8 +22,13 @@ npm install @dahp/postern
 Or with a script tag, which defines `window.Postern`:
 
 ```html
-<script src="https://cdn.jsdelivr.net/npm/@dahp/postern@1/dist/postern.global.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@dahp/postern@1.0.6/dist/postern.global.js"
+        integrity="sha384-…" crossorigin="anonymous"></script>
 ```
+
+Pin the exact version and add its integrity hash, so a later release (or a compromised one) can't
+change what runs on your page. [postern.dahp.io/developers](https://postern.dahp.io/developers)
+shows the tag with the hash for the current version.
 
 ## Add a "From phone" button to a field
 
@@ -42,8 +47,8 @@ Or place the button yourself:
 <postern-button for="password"></postern-button>
 ```
 
-The button opens a dialog with the QR code. After the phone sends, the user checks the 4-digit code
-and clicks **Use it**, and the field is filled the way typing would fill it, so React, Vue and
+The button opens a dialog with the QR code. After the phone sends, the user types the 4-digit code their
+phone shows and clicks **Use it**, and the field is filled the way typing would fill it, so React, Vue and
 Angular see the change.
 
 To handle the item yourself (files, for example), cancel the default fill:
@@ -71,8 +76,12 @@ import { receive, drawQr } from "@dahp/postern";
 const session = await receive({ types: ["password", "text"] });
 drawQr(canvas, session.link);            // or render session.link with any QR library
 const { item, code } = await session.result;
-// Show `code` and use `item` only after the user confirms it matches their phone.
+// Don't show `code`. Ask the user to type the code their phone shows, and use `item` only when
+// checkCode(typed, code, wrongTriesSoFar) returns "ok". "locked" (3 wrong tries): discard it.
 ```
+
+Why: anyone who saw the QR code can send something first. They can't make the code on the user's
+phone match, because the phone then shows no code at all (the relay refused it as already used).
 
 `session.cancel()` ends it. `session.result` rejects with a `PosternError` whose `code` is
 `expired` (after 2 minutes), `cancelled` or `decrypt_failed`.

@@ -2,9 +2,11 @@
 // ciphertext. The session logic is in mailbox.js, shared with the self-hosted server.
 //
 //   Receiver: GET    /api/s/:id       WebSocket upgrade; waits for the message ("ping" → "pong")
+//             (receivers add ?t=<token>, a secret of their own; the relay then requires it for the rest)
 //             GET    /api/s/:id/wait  or plain HTTP long polling: 200 message | 204 try again
 //             DELETE /api/s/:id       cancel
-//   Sender:   POST   /api/s/:id       {v, enc, ct}; delivered, then the session ends
+//   Sender:   GET    /api/s/:id/receiver  who is waiting: {origin} (the receiver's Origin header)
+//             POST   /api/s/:id       {v, enc, ct}; delivered, then the session ends
 //
 // Anything else is served from ./public (the phone page). Protocol: docs/PROTOCOL.md.
 
@@ -70,9 +72,11 @@ export default {
       case "socket":
         return stub.fetch(request);
       case "wait":
-        return respond(await stub.wait());
+        return respond(await stub.wait(request.headers.get("Origin"), url.searchParams.get("t")));
+      case "receiver":
+        return respond(await stub.receiver());
       case "cancel":
-        return respond(await stub.cancel());
+        return respond(await stub.cancel(url.searchParams.get("t")));
       case "deliver": {
         const text = await readCapped(request);
         if (text === null) return respond(TOO_LARGE);
@@ -94,9 +98,9 @@ export class Session extends DurableObject {
     });
   }
 
-  async fetch() {
+  async fetch(request) {
     const [client, server] = Object.values(new WebSocketPair());
-    const handlers = await this.box.attachSocket(server);
+    const handlers = await this.box.attachSocket(server, request.headers.get("Origin"), new URL(request.url).searchParams.get("t"));
     if (handlers.error) return respond(handlers.error);
     server.accept();
     server.addEventListener("message", (event) => handlers.message(event.data));
@@ -105,16 +109,20 @@ export class Session extends DurableObject {
     return new Response(null, { status: 101, webSocket: client });
   }
 
-  wait() {
-    return this.box.wait();
+  wait(origin, token) {
+    return this.box.wait(undefined, origin, token);
+  }
+
+  receiver() {
+    return this.box.receiver();
   }
 
   deliver(message) {
     return this.box.deliver(message);
   }
 
-  cancel() {
-    return this.box.cancel();
+  cancel(token) {
+    return this.box.cancel(token);
   }
 
   async alarm() {

@@ -7,7 +7,7 @@ const panes = [...document.querySelectorAll("[data-pane]")];
 
 const ERRORS = {
   laptop_not_waiting: "The laptop isn't connected.",
-  session_closed: "This QR code has already been used or has expired. If the laptop shows something you didn't send, discard it there. Scan a new QR code.",
+  session_closed: "This QR code has already been used or has expired. If the laptop received something, someone else may have seen the QR code: discard it there, don't type any code. Scan a new QR code.",
   too_large: "That's too large to send.",
   rate_limited: "Too many tries. Wait a minute and try again.",
 };
@@ -61,8 +61,45 @@ function sentence(message) {
   return message.endsWith(".") ? message : `${message}.`;
 }
 
+// The Postern extension in the Chrome Web Store. Firefox and Safari give each install its own random
+// origin, so those can only be recognized as "an add-on", not as Postern's.
+const OFFICIAL_EXTENSIONS = { "chrome-extension://lakdmlaodafbajkgleggmnelbdacglmm": "Postern for Chrome" };
+
+/** Who is receiving, in words, from the Origin the receiver connected from. { text, website } */
+function describeReceiver(origin) {
+  if (!origin) return { text: "an app or device (not a web page)", website: false };
+  if (OFFICIAL_EXTENSIONS[origin]) return { text: OFFICIAL_EXTENSIONS[origin], website: false };
+  if (origin === location.origin) return { text: `Postern's web receiver (${location.host}/receive)`, website: false };
+  const scheme = origin.slice(0, origin.indexOf(":"));
+  if (scheme === "moz-extension") return { text: "a Firefox add-on", website: false };
+  if (scheme === "safari-web-extension") return { text: "a Safari extension", website: false };
+  if (scheme === "chrome-extension") return { text: "a browser extension (not Postern's store version)", website: false };
+  if (scheme === "http" || scheme === "https") return { text: `the website ${origin.slice(scheme.length + 3)}`, website: true };
+  return { text: origin, website: true };
+}
+
+// Ask the relay who is waiting, so the phone can say where this goes. The receiver usually connected
+// before the QR was scanned; if not, ask once more.
+async function showReceiver(sessionId, retry = true) {
+  const line = $("receiver");
+  line.hidden = true;
+  try {
+    const res = await fetch(`/api/s/${sessionId}/receiver`, { cache: "no-store", referrerPolicy: "no-referrer" });
+    if (res.status === 404 && retry) return void setTimeout(() => session?.sessionId === sessionId && showReceiver(sessionId, false), 1500);
+    if (!res.ok || session?.sessionId !== sessionId) return;
+    const { text, website } = describeReceiver((await res.json()).origin);
+    const strong = Object.assign(document.createElement("b"), { textContent: text });
+    line.replaceChildren("Sending to ", strong, website ? ". Only continue if you opened it yourself." : ".");
+    line.classList.toggle("website", website);
+    line.hidden = false;
+  } catch {
+    // Offline or an older relay: say nothing rather than guess.
+  }
+}
+
 function useSession(next) {
   session = next;
+  showReceiver(next.sessionId);
   // Offer only what the receiver accepts (a password field may take just passwords and text).
   for (const tab of tabs) tab.hidden = !next.types.includes(tab.dataset.type);
   document.querySelector(".types").hidden = next.types.length === 1;

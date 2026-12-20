@@ -34,10 +34,12 @@
     <h2>Install</h2>
     <div class="code-block"><pre><code>npm install @dahp/postern</code></pre></div>
     <p>Or without a build step, from a CDN:</p>
-    <div class="code-block"><pre><code>&lt;script src="https://cdn.jsdelivr.net/npm/@dahp/postern@1/dist/postern.global.js"&gt;&lt;/script&gt;</code></pre></div>
+    <div class="code-block"><pre><code>&lt;script src="https://cdn.jsdelivr.net/npm/@dahp/postern@__SDK_VERSION__/dist/postern.global.js"
+        integrity="__SDK_SRI__" crossorigin="anonymous"&gt;&lt;/script&gt;</code></pre></div>
+    <p class="hint small">The exact version and its integrity hash keep a later release from changing what runs on your page.</p>
 
     <h2>Add the button</h2>
-    <p>Mark the fields, then attach. The button fills the field after the user checks the 4-digit code.</p>
+    <p>Mark the fields, then attach. The button fills the field after the user types the 4-digit code shown on their phone.</p>
     <div class="code-block"><pre><code>&lt;input type="password" id="password" data-postern&gt;
 
 &lt;script type="module"&gt;
@@ -105,7 +107,7 @@ docker run -p 8790:8790 postern-relay</code></pre></div>
     <ul>
       <li>Encrypted on the phone with a one-time key that only your page holds. The key travels after the <code>#</code> in the QR link, which browsers never send to servers.</li>
       <li>The relay holds each ciphertext in memory for at most 2 minutes and can't read it.</li>
-      <li>A 4-digit code on both screens shows the message came from the user's phone, not from someone who photographed the QR code.</li>
+      <li>The user types the 4-digit code shown on their phone before anything is used, so a message from someone who photographed the QR code is refused.</li>
       <li>The encryption matches the official RFC 9180 test vectors, and the test suite attacks it 17 ways.</li>
     </ul>
 

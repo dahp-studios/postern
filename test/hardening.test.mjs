@@ -75,6 +75,17 @@ test("npm package: the server option must be an http(s) URL", async () => {
   }
 });
 
+test("npm package: plain http only for this machine, unless allowInsecure", async () => {
+  await assert.rejects(receive({ server: "http://relay.example", transport: "poll" }), /must use https/);
+  await assert.rejects(receive({ server: "http://192.168.1.20:8787", transport: "poll" }), /must use https/);
+  for (const server of ["http://localhost:1", "http://127.0.0.1:1", "http://[::1]:1"]) {
+    const session = await receive({ server, transport: "poll" });
+    session.cancel();
+  }
+  const session = await receive({ server: "http://192.168.1.20:1", transport: "poll", allowInsecure: true });
+  session.cancel();
+});
+
 test("npm package: a relay answering 429 is asked again with growing pauses, not flooded", async () => {
   let hits = 0;
   const relay = http.createServer((req, res) => {

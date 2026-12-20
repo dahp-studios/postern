@@ -1,0 +1,37 @@
+# Publishes @dahp/postern from a tag like npm-v1.0.6, with an npm provenance attestation that links
+# the package to this exact commit and workflow run. Uses npm trusted publishing (OIDC): no npm
+# token is stored anywhere. One-time setup on npmjs.com: package @dahp/postern → Settings →
+# Trusted publishing → GitHub Actions: dahp-studios/postern, workflow publish-npm.yml, environment npm.
+name: Publish npm package
+
+on:
+  push:
+    tags: ["npm-v*"]
+
+permissions:
+  contents: read
+  id-token: write # for npm trusted publishing and provenance
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment: npm
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+      - run: npm ci --ignore-scripts
+      - run: npm test
+      - name: Tag matches the package version
+        run: |
+          version=$(node -p 'require("./packages/postern/package.json").version')
+          test "npm-v$version" = "$GITHUB_REF_NAME" || { echo "Tag $GITHUB_REF_NAME doesn't match package version $version"; exit 1; }
+      - run: npm run build:release
+      - name: Publish with provenance
+        working-directory: packages/postern
+        run: npm publish --provenance --access public

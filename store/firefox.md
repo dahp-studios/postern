@@ -25,7 +25,7 @@ What you can send:
 Private by design:
 - Encrypted on your phone with a one-time key that only your browser holds (HPKE, RFC 9180: X25519, HKDF-SHA256, AES-256-GCM)
 - The relay only passes on ciphertext it can't read, keeps nothing on disk, and forgets it within 2 minutes
-- A 4-digit code on both screens confirms what arrived came from your phone
+- You type a 4-digit code from your phone, so only what your phone sent can be used
 - No accounts, no tracking, no analytics
 
 Easy:
@@ -52,7 +52,7 @@ Paste this into "Notes to Reviewer":
 
 Postern receives a password, text, link or file that the user sends from their own phone, end-to-end encrypted, and fills it into the field they selected.
 
-How to test: open https://postern.dahp.io/developers (or any page with a text field), click into a field, then click the toolbar icon. The popup shows a QR code. Scan it with a phone camera, or decode a screenshot of it with any QR reader, and open the link (on a phone, or in another browser or private window): it's the phone page. Type something, press Send, and the popup shows the same 4-digit code as the phone, with Fill, Copy or Discard. No account is needed.
+How to test: open https://postern.dahp.io/developers (or any page with a text field), click into a field, then click the toolbar icon. The popup shows a QR code. Scan it with a phone camera, or decode a screenshot of it with any QR reader, and open the link (on a phone, or in another browser or private window): it's the phone page. Type something, press Send, then type the 4-digit code the phone shows into the popup; it then offers Fill, Copy or Discard. No account is needed.
 
 Permissions:
 - activeTab and scripting: fill the received value into the focused field, only on the tab where the user opened Postern, only when they click Fill.

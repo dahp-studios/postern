@@ -2,7 +2,7 @@
 // popup can close (it does whenever you click elsewhere) without losing the session.
 // Also adds "Postern: receive from phone" to the right-click menu.
 
-import { buildLink, createReceiver, SESSION_TTL_MS } from "../../shared/protocol.js";
+import { buildLink, createReceiver, decodeOfflinePayload, SESSION_TTL_MS, toBase64Url } from "../../shared/protocol.js";
 import { getServer } from "./settings.js";
 import { acceptMessage, clearState, EXPIRE_ALARM, getState, OFFLINE_TTL_MS, setState, updateWaiting } from "./session.js";
 
@@ -40,7 +40,18 @@ chrome.contextMenus?.onClicked.addListener(async (info, tab) => {
   }
 });
 
+// Messages from a relay and from the webcam (offline mode) are decrypted one at a time, so two
+// arriving together can never both use the one-time key.
+let accepting = Promise.resolve();
+function acceptOne(message, sessionId) {
+  const run = accepting.then(() => acceptMessage(message, sessionId));
+  accepting = run.catch(() => {});
+  return run;
+}
+
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  // Only Postern's own pages (popup, scan page) talk to the worker.
+  if (sender.id !== chrome.runtime.id || !sender.url?.startsWith(chrome.runtime.getURL(""))) return false;
   handle(message).then(
     () => sendResponse({ ok: true }),
     (err) => sendResponse({ error: err.message }),
@@ -48,7 +59,15 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   return true; // respond asynchronously
 });
 
-async function handle({ cmd, tabId, canFill }) {
+async function handle({ cmd, tabId, canFill, text }) {
+  if (cmd === "offline") {
+    // The phone's sealed message, read from its screen by the scan page.
+    const payload = decodeOfflinePayload(text);
+    if (!payload) throw new Error("That isn't a Postern code.");
+    await acceptOne(payload.message, payload.sessionId);
+    closeSocket(); // the session is over; tell the relay
+    return;
+  }
   if (cmd === "open") {
     const state = await getState();
     const live = state.expiresAt > Date.now();
@@ -80,6 +99,8 @@ async function start(tabId, canFill) {
     link: buildLink(server, receiver),
     server,
     key: await receiver.save(),
+    // Proves to the relay that reconnects and cancels come from us. Not in the QR code.
+    token: toBase64Url(crypto.getRandomValues(new Uint8Array(16))),
     tabId,
     canFill,
     connection: "connecting",
@@ -100,7 +121,8 @@ function closeSocket() {
 
 function connect(state) {
   const { sessionId } = state.key;
-  const ws = new WebSocket(`${state.server.replace(/^http/, "ws")}/api/s/${sessionId}`);
+  const query = state.token ? `?t=${state.token}` : "";
+  const ws = new WebSocket(`${state.server.replace(/^http/, "ws")}/api/s/${sessionId}${query}`);
   socket = ws;
   let opened = false;
   let delivered = false;
@@ -122,7 +144,7 @@ function connect(state) {
     } catch {
       message = null;
     }
-    await acceptMessage(message, sessionId);
+    await acceptOne(message, sessionId).catch(() => {});
     chrome.action.openPopup().catch(() => {
       // No focused browser window; the badge shows something arrived.
     });

@@ -18,6 +18,7 @@
       <p class="hint">Scan with your phone's camera, then send. It's encrypted on the phone; only this page can read it.</p>
       <canvas id="qr" class="qr" role="img" aria-label="QR code to scan with your phone"></canvas>
       <p class="hint center"><span id="status" role="status">Connecting…</span> <span id="timer"></span></p>
+      <p id="host-hint" class="hint small center"></p>
       <button type="button" id="scan" class="link">Phone offline? Scan its QR code</button>
     </section>
 
@@ -30,8 +31,12 @@
     <section id="received" hidden>
       <p id="what" class="what"></p>
       <div id="preview" class="preview" hidden></div>
-      <p class="hint">Does your phone show this code? Only use it if it matches.</p>
-      <p id="code" class="code"></p>
+      <form id="verify" autocomplete="off" novalidate>
+        <label for="code-input">Type the code your phone shows:</label>
+        <input id="code-input" class="code-input" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" placeholder="····" aria-describedby="code-help" spellcheck="false">
+        <p id="code-help" class="hint small" role="status">It proves this came from your phone.</p>
+      </form>
+      <p id="verified" class="hint small" hidden>Code matches your phone.</p>
       <div id="actions" class="actions"></div>
       <p id="note" class="hint small" hidden></p>
     </section>

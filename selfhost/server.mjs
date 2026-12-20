@@ -153,7 +153,8 @@ function readBody(req) {
 }
 
 const server = http.createServer(async (req, res) => {
-  const { pathname } = new URL(req.url, "http://relay");
+  const { pathname, searchParams } = new URL(req.url, "http://relay");
+  const token = searchParams.get("t");
   if (pathname === "/healthz") {
     res.writeHead(200, { "Content-Type": "text/plain" });
     return res.end("ok");
@@ -172,9 +173,13 @@ const server = http.createServer(async (req, res) => {
       // The receiver gave up on this poll; let it count as gone, not as waiting.
       if (!res.writableEnded && box.poller) box.poller(null);
     });
-    return send(res, await box.wait());
+    return send(res, await box.wait(undefined, req.headers.origin ?? null, token));
   }
-  if (target.action === "cancel") return send(res, session(target.id).cancel());
+  if (target.action === "receiver") {
+    const box = sessions.get(target.id);
+    return send(res, box ? box.receiver() : { status: 404, body: { error: "laptop_not_waiting" } });
+  }
+  if (target.action === "cancel") return send(res, session(target.id).cancel(token));
   if (target.action === "deliver") {
     const text = await readBody(req);
     if (text === null) {
@@ -193,7 +198,7 @@ const server = http.createServer(async (req, res) => {
 // Receivers only send "ping"; anything bigger is refused before it's buffered.
 const wss = new WebSocketServer({ noServer: true, maxPayload: 1024 });
 server.on("upgrade", (req, socket, head) => {
-  const { pathname } = new URL(req.url, "http://relay");
+  const { pathname, searchParams } = new URL(req.url, "http://relay");
   const target = route("GET", pathname, true);
   const refuse = (status, text) => {
     socket.end(`HTTP/1.1 ${status} ${text}\r\nContent-Type: application/json\r\nConnection: close\r\n\r\n`);
@@ -201,10 +206,10 @@ server.on("upgrade", (req, socket, head) => {
   if (!target || target.action !== "socket") return refuse(404, "Not Found");
   if (!allowed(req)) return refuse(429, "Too Many Requests");
   const box = session(target.id);
-  if (!box.canAttach()) return refuse(409, "Conflict");
+  if (!box.canAttach(searchParams.get("t"))) return refuse(409, "Conflict");
 
   wss.handleUpgrade(req, socket, head, async (ws) => {
-    const handlers = await box.attachSocket({ send: (m) => ws.send(m), close: (code, reason) => ws.close(code, reason) });
+    const handlers = await box.attachSocket({ send: (m) => ws.send(m), close: (code, reason) => ws.close(code, reason) }, req.headers.origin ?? null, searchParams.get("t"));
     if (handlers.error) return ws.close(1013, "unavailable");
     ws.on("message", (data, isBinary) => handlers.message(isBinary ? null : data.toString()));
     ws.on("close", (code) => handlers.close(code));

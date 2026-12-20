@@ -199,3 +199,35 @@ test("withoutTrailingSlash: strips any number of slashes, quickly even for long 
   assert.equal(withoutTrailingSlash("https://relay.example/" + "/".repeat(200000) + "x"), "https://relay.example/" + "/".repeat(200000) + "x");
   assert.ok(performance.now() - started < 200, "linear time");
 });
+
+test("typed confirmation code: matches, counts wrong tries, locks after the last", async () => {
+  const { checkCode, MAX_CODE_TRIES } = await import("../shared/protocol.js");
+  assert.equal(MAX_CODE_TRIES, 3);
+  assert.equal(checkCode("0427", "0427"), "ok");
+  assert.equal(checkCode(" 04 27 ", "0427"), "ok", "spaces and other non-digits are ignored");
+  assert.equal(checkCode("0428", "0427", 0), "wrong");
+  assert.equal(checkCode("0428", "0427", 1), "wrong");
+  assert.equal(checkCode("0428", "0427", 2), "locked", "the third wrong try discards the item");
+  assert.equal(checkCode("0427", "0427", 3), "locked", "a right code after locking doesn't unlock");
+  assert.equal(checkCode("427", "0427"), "wrong", "leading zeros matter");
+  assert.equal(checkCode(undefined, "0427"), "wrong");
+});
+
+test("base64url: only the canonical spelling is accepted", async () => {
+  const { fromBase64Url, toBase64Url } = await import("../shared/protocol.js");
+  const bytes = new Uint8Array([0xfb, 0xff]);
+  assert.equal(toBase64Url(bytes), "-_8");
+  assert.deepEqual(fromBase64Url("-_8"), bytes);
+  assert.throws(() => fromBase64Url("-_9"), /Invalid base64url/, "same bytes, non-zero unused bits");
+  assert.deepEqual(fromBase64Url(""), new Uint8Array());
+});
+
+test("risky files are recognized by extension, case-insensitively", async () => {
+  const { isRiskyFile } = await import("../shared/protocol.js");
+  for (const name of ["setup.exe", "invoice.pdf.EXE", "run.command", "page.html", "image.svg", "x.ps1", "macro.docm", "a.lnk"]) {
+    assert.equal(isRiskyFile(name), true, name);
+  }
+  for (const name of ["config.json", "notes.txt", "photo.png", "report.pdf", "exe", "file", "", "a.exe.txt"]) {
+    assert.equal(isRiskyFile(name), false, name);
+  }
+});

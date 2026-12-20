@@ -29,7 +29,7 @@ If the name is taken, use: Postern: Phone to Browser
 ## Version 1.0.2
 
 **Promotional text** (170 max):
-Send a password from your phone straight into a login field in Safari. Scan a QR code, check a 4-digit code, done. End-to-end encrypted, no account.
+Send a password from your phone straight into a login field in Safari. Scan a QR code, type a 4-digit code, done. End-to-end encrypted, no account.
 
 **Keywords** (100 max, comma-separated, no spaces):
 password,send,phone,qr,transfer,encrypted,autofill,login,text,link,file,extension,secure
@@ -49,7 +49,7 @@ What you can send:
 Private by design:
 • Encrypted on your phone with a one-time key that only Safari holds (HPKE, RFC 9180: X25519, HKDF-SHA256, AES-256-GCM)
 • The relay only passes on ciphertext it can't read, keeps nothing on disk, and forgets it within 2 minutes
-• A 4-digit code on both screens confirms what arrived came from your phone
+• You type a 4-digit code from your phone, so only what your phone sent can be used
 • No accounts, no tracking, no analytics
 
 Easy:
@@ -80,8 +80,8 @@ How to test:
 2. In Safari, open https://postern.dahp.io/developers, click into any text field, then click the
    Postern toolbar button. It shows a QR code.
 3. Scan the QR code with an iPhone camera. It opens a web page (postern.dahp.io); nothing to install.
-4. Type something on the phone and tap Send. The Mac shows the same 4-digit code as the phone, with
-   Fill, Copy or Discard. Fill puts the text into the field.
+4. Type something on the phone and tap Send. Type the 4-digit code the phone shows into the Mac
+   popup; it then offers Fill, Copy or Discard. Fill puts the text into the field.
 
 The extension connects only to https://postern.dahp.io. Messages are encrypted on the phone and can
 only be decrypted by the extension. Source code: https://github.com/dahp-studios/postern

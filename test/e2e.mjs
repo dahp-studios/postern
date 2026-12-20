@@ -204,6 +204,23 @@ await step("npm package: cancel tells the phone, offline QR is accepted", async 
   await assert.rejects(b.acceptOffline("PT1.nope"), (err) => err.code === "wrong_session");
 });
 
+await step("the phone can see who is receiving (the receiver's Origin), and nothing before it connects", async () => {
+  const laptop = await createReceiver();
+  const api = `${server}/api/s/${laptop.sessionId}`;
+  assert.equal((await fetch(`${api}/receiver`)).status, 404);
+  const controller = new AbortController();
+  const poll = fetch(`${api}/wait`, { headers: { Origin: "https://shop.example" }, signal: controller.signal }).catch(() => {});
+  await new Promise((r) => setTimeout(r, 300));
+  const res = await fetch(`${api}/receiver`);
+  assert.equal(res.status, 200);
+  assert.deepEqual(await res.json(), { origin: "https://shop.example" });
+  assert.equal(res.headers.get("access-control-allow-origin"), "*");
+  controller.abort();
+  await poll;
+  assert.equal((await fetch(api, { method: "DELETE" })).status, 200);
+  assert.equal((await fetch(`${api}/receiver`)).status, 410);
+});
+
 await step("bad input is rejected", async () => {
   const laptop = await createReceiver();
   assert.equal((await post("short", "{}")).status, 404);

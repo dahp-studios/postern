@@ -74,6 +74,14 @@ const PHONE_STATIC = [
 mkdirSync(phoneOut, { recursive: true });
 for (const f of readdirSync(phoneOut)) rmSync(join(phoneOut, f), { recursive: true, force: true });
 for (const f of PHONE_STATIC) cpSync(join(root, "phone", f), join(phoneOut, f));
+// The developer page's CDN tag: this exact version with its Subresource Integrity hash. jsDelivr serves
+// the published npm file, which is this build's file byte for byte (esbuild output is deterministic).
+{
+  const { version: sdkVersion } = JSON.parse(readFileSync(join(sdkDir, "package.json"), "utf8"));
+  const sri = `sha384-${createHash("sha384").update(readFileSync(join(sdkOut, "postern.global.js"))).digest("base64")}`;
+  const page = join(phoneOut, "developers.html");
+  writeFileSync(page, readFileSync(page, "utf8").replace("__SDK_VERSION__", sdkVersion).replace("__SDK_SRI__", sri));
+}
 await build({
   ...common,
   entryPoints: ["app.js", "receive.js", "developers.js"].map((f) => join(root, "phone", f)),

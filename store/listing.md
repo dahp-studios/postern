@@ -24,7 +24,7 @@ What you can send:
 Private by design:
 • Encrypted on your phone with a one-time key that only your browser holds (HPKE, RFC 9180: X25519, HKDF-SHA256, AES-256-GCM)
 • The server only ever passes on ciphertext it can't read, holds nothing on disk, and forgets it within 2 minutes
-• A 4-digit code on both screens confirms that what arrived came from your phone
+• You type a 4-digit code from your phone, so only what your phone sent can be used
 • No accounts, no tracking, no analytics
 
 Easy:

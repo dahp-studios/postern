@@ -12,12 +12,14 @@
     "playground": "node scripts/playground.mjs",
     "build:release": "PT_SERVER=https://postern.dahp.io node scripts/build.mjs",
     "package": "npm run build:release && node scripts/package.mjs",
-    "deploy": "npm run build:release && cd relay && wrangler deploy",
+    "deploy": "node scripts/deploy.mjs",
+    "verify:live": "node scripts/verify-live.mjs",
     "verify": "node test/verify.mjs",
     "vectors": "node scripts/make-vectors.mjs",
     "sdk:pack": "node scripts/build.mjs && cd packages/postern && npm pack --pack-destination ../../dist"
   },
   "dependencies": {
+    "@hpke/common": "1.13.0",
     "@hpke/core": "1.10.1",
     "@hpke/dhkem-x25519": "1.8.1",
     "jsqr": "1.4.0",

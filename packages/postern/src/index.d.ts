@@ -6,7 +6,10 @@ export type Item =
 
 export interface Received {
   item: Item;
-  /** The 4-digit confirmation code. Ask the user to check it matches the phone before using the item. */
+  /**
+   * The 4-digit confirmation code. Don't show it: ask the user to type the code their phone shows and
+   * compare with checkCode() before using the item. Someone who saw the QR code could have sent first.
+   */
   code: string;
 }
 
@@ -22,6 +25,8 @@ export interface ReceiveOptions {
   onStatus?: (status: Status) => void;
   /** Aborting cancels the session. */
   signal?: AbortSignal;
+  /** Allow a plain-http relay that isn't localhost. Testing only: over http the phone page can be tampered with. */
+  allowInsecure?: boolean;
 }
 
 export interface Session {
@@ -59,3 +64,15 @@ export function fileAsText(item: Item): string | null;
 
 /** True for http(s) links only. */
 export function isSafeUrl(text: string): boolean;
+
+/** Wrong tries allowed when the user types the phone's code (3). */
+export const MAX_CODE_TRIES: number;
+
+/**
+ * Compare the code the user typed (non-digits ignored) with `received.code`. Returns "ok", "wrong"
+ * (let them try again) or "locked" (discard the item). `triesSoFar` counts earlier wrong tries.
+ */
+export function checkCode(typed: string, code: string, triesSoFar?: number): "ok" | "wrong" | "locked";
+
+/** True for a file that could run code when opened (programs, installers, scripts, shortcuts, HTML, SVG): warn before saving. */
+export function isRiskyFile(name: string): boolean;

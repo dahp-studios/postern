@@ -30,27 +30,37 @@ export class Mailbox {
     this.seen = false; // a receiver has connected, so it may come back
     this.pending = null; // a message that arrived while the receiver was away
     this.closed = false;
+    this.origin = null; // the first receiver's Origin header, so the phone can show who receives
+    this.token = null; // the first receiver's secret (not in the QR); then required to reconnect or cancel
   }
 
-  async #markSeen() {
+  async #markSeen(origin, token) {
     if (this.seen) return;
     this.seen = true;
+    this.origin = cleanOrigin(origin);
+    this.token = cleanToken(token);
     await this.onFirstUse?.();
   }
 
+  /** Whether a request may act as the receiver: always, unless the first receiver set a token. */
+  #isReceiver(token) {
+    return !this.token || token === this.token;
+  }
+
   /** Whether a receiver could connect now (checked before accepting a WebSocket upgrade). */
-  canAttach() {
-    return !this.closed && !this.socket && !this.poller;
+  canAttach(token = null) {
+    return this.#isReceiver(token) && !this.closed && !this.socket && !this.poller;
   }
 
   /**
    * A receiver's WebSocket has connected. Returns an error reply, or the handlers to call for
    * its messages and its close.
    */
-  async attachSocket(socket) {
+  async attachSocket(socket, origin, token) {
+    if (!this.#isReceiver(token)) return { error: reply(403, { error: "not_the_receiver" }) };
     if (this.closed || this.socket || this.poller) return { error: reply(409, { error: "session_unavailable" }) };
     this.socket = socket;
-    await this.#markSeen();
+    await this.#markSeen(origin, token);
     if (this.closed) {
       this.socket = null; // cancelled meanwhile
       return { error: reply(410, { error: "session_closed" }) };
@@ -85,10 +95,11 @@ export class Mailbox {
   }
 
   /** Long poll: 200 with the message, 204 if nothing came within WAIT_MS, or an error. */
-  async wait(waitMs = WAIT_MS) {
+  async wait(waitMs = WAIT_MS, origin = null, token = null) {
+    if (!this.#isReceiver(token)) return reply(403, { error: "not_the_receiver" });
     if (this.closed) return reply(410, { error: "session_closed" });
     if (this.socket) return reply(409, { error: "session_unavailable" });
-    await this.#markSeen();
+    await this.#markSeen(origin, token);
     if (this.closed) return reply(410, { error: "session_closed" }); // cancelled meanwhile
     if (this.pending) {
       const message = this.pending;
@@ -121,7 +132,18 @@ export class Mailbox {
     return reply(202, { ok: true, queued: true });
   }
 
-  cancel() {
+  /**
+   * For the phone page, before it sends: the Origin the receiver connected from (null for apps and
+   * devices that send none). Browsers set Origin themselves, so a website can't pose as the extension.
+   */
+  receiver() {
+    if (this.closed) return reply(410, { error: "session_closed" });
+    if (!this.seen) return reply(404, { error: "laptop_not_waiting" });
+    return reply(200, { origin: this.origin });
+  }
+
+  cancel(token = null) {
+    if (!this.#isReceiver(token)) return reply(403, { error: "not_the_receiver" });
     const wasOpen = !this.closed;
     this.pending = null;
     this.end(CANCELLED, "cancelled");
@@ -157,14 +179,29 @@ export class Mailbox {
 // Request checks shared by both servers.
 
 export const MAX_BODY_BYTES = 768 * 1024; // a 256 KB file is about 460 KB once encrypted and base64-encoded
-const ROUTE = /^\/api\/s\/([A-Za-z0-9_-]{22})(\/wait)?$/;
+const ROUTE = /^\/api\/s\/([A-Za-z0-9_-]{22})(\/wait|\/receiver)?$/;
+
+/** A receiver token: 16 random bytes, base64url (22 characters), or null. */
+export function cleanToken(token) {
+  return typeof token === "string" && /^[A-Za-z0-9_-]{22}$/.test(token) ? token : null;
+}
+
+/** An Origin header value worth showing, or null: scheme://host[:port] only, at most 200 characters. */
+export function cleanOrigin(origin) {
+  if (typeof origin !== "string" || origin.length > 200) return null;
+  return /^[a-z][a-z0-9+.-]*:\/\/[A-Za-z0-9.\-\[\]:]+$/.test(origin) ? origin : null;
+}
 
 /** Which session and action a request is for: { id, action } or null. */
 export function route(method, pathname, isUpgrade) {
   const match = pathname.match(ROUTE);
   if (!match) return null;
-  const [, id, wait] = match;
-  if (wait) return method === "GET" ? { id, action: "wait" } : { id, action: "bad_method" };
+  const [, id, sub] = match;
+  if (sub) {
+    const action = sub === "/wait" ? "wait" : "receiver";
+    if (method === "OPTIONS") return { id, action: "preflight" };
+    return method === "GET" ? { id, action } : { id, action: "bad_method" };
+  }
   if (isUpgrade) return { id, action: "socket" };
   if (method === "POST") return { id, action: "deliver" };
   if (method === "DELETE") return { id, action: "cancel" };

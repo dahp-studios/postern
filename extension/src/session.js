@@ -5,11 +5,11 @@
 // close and reopen without losing the QR code or what arrived.
 //
 //   { phase: "idle" }
-//   { phase: "waiting", link, server, key, tabId, canFill, connection: "connecting"|"online"|"offline", expiresAt }
-//   { phase: "received", item, code, tabId, expiresAt }
+//   { phase: "waiting", link, server, key, token, tabId, canFill, connection: "connecting"|"online"|"offline", expiresAt }
+//   { phase: "received", item, code, tabId, expiresAt, verified?, tries? }   (verified: the user typed the phone's code)
 //   { phase: "expired" } | { phase: "error", error }
 
-import { createReceiver, fromBase64Url, toBase64Url } from "../../shared/protocol.js";
+import { checkCode, createReceiver, fromBase64Url, toBase64Url } from "../../shared/protocol.js";
 
 const KEY = "session";
 export const EXPIRE_ALARM = "postern-expire";
@@ -67,6 +67,28 @@ export async function acceptMessage(message, sessionId) {
   } catch {
     await setState({ phase: "error", error: "Received data couldn't be decrypted, so it was discarded." });
   }
+}
+
+/**
+ * The user typed the code their phone shows. Nothing that arrived can be used until it matches;
+ * after MAX_CODE_TRIES wrong tries the item is discarded. Kept in the session so closing and
+ * reopening the popup (to click into a field) neither loses a match nor resets the tries.
+ * Returns "ok", "wrong" or "locked".
+ */
+export async function verifyCode(typed) {
+  const state = await getState();
+  if (state.phase !== "received") return "locked";
+  if (state.verified) return "ok";
+  const result = checkCode(typed, state.code, state.tries ?? 0);
+  if (result === "ok") await setState({ ...state, verified: true });
+  else if (result === "wrong") await setState({ ...state, tries: (state.tries ?? 0) + 1 });
+  else {
+    await setState({
+      phase: "error",
+      error: "The code didn't match, so what arrived was discarded. If your phone said the QR code was already used, someone else may have seen it. Start again with a new QR code.",
+    });
+  }
+  return result;
 }
 
 export async function clearState() {

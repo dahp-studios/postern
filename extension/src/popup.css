@@ -42,6 +42,25 @@ p { margin: 8px 0; }
   letter-spacing: 0.3em;
   text-align: center;
 }
+.verify { margin: 10px 0; }
+.verify label { display: block; font-weight: 600; }
+.code-input {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  margin: 6px 0 0;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--text);
+  font: 700 28px/1.2 ui-monospace, SFMono-Regular, Menlo, monospace;
+  letter-spacing: 0.4em;
+  text-align: center;
+}
+.code-input:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+.verify .error { color: #c0262d; }
+@media (prefers-color-scheme: dark) { .verify .error { color: #ff8a8f; } }
 .row { display: flex; gap: 8px; }
 button {
   flex: 1;

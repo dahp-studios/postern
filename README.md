@@ -25,7 +25,7 @@ LAPTOP (browser extension)                      PHONE (web page or home-screen a
                      (one-time mailbox, ciphertext only, 2 min TTL)
    or, offline:
             ◀──── laptop webcam ──── phone shows the ciphertext as a QR code
-5. Decrypt, show 4-digit code; user checks it matches the phone
+5. Decrypt; the user types the 4-digit code the phone shows
 6. Fill the field, open the link, copy, or save the file
 ```
 
@@ -85,8 +85,9 @@ LAPTOP (browser extension)                      PHONE (web page or home-screen a
   page then removes it from the address bar.
 - **Ciphertext is bound to the session ID** (AEAD associated data), so a message can't be replayed
   into another session. The offline QR carries the same ciphertext as the relay would.
-- **Confirmation code** from the HPKE exporter: if someone who photographed the QR injects their
-  own message, the laptop's code won't match the phone's, and the user discards it.
+- **Confirmation code** from the HPKE exporter, typed by the user: nothing is filled, opened or saved
+  until the user types the code their phone shows (3 tries). If someone who photographed the QR sends
+  first, the real phone is refused and shows no code, so their message can't be used.
 - **Padding** (128-byte steps for short items, 4 KB for large ones) hides the exact length.
 - **Phone page CSP** allows only same-origin scripts and connections; no third-party code or analytics.
 - **Passwords never touch the clipboard.** They go straight into the focused field. Copy is offered

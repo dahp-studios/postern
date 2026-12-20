@@ -2,7 +2,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { CANCELLED, MAX_SOCKET_MESSAGES, Mailbox, parseDelivery, route } from "../relay/src/mailbox.js";
+import { CANCELLED, MAX_SOCKET_MESSAGES, Mailbox, cleanOrigin, parseDelivery, route } from "../relay/src/mailbox.js";
 
 const MESSAGE = '{"v":1,"enc":"e","ct":"c"}';
 
@@ -143,4 +143,67 @@ test("binary WebSocket data is refused", async () => {
   const socket = fakeSocket();
   (await box.attachSocket(socket)).message(new ArrayBuffer(8));
   assert.equal(socket.closed, 1008);
+});
+
+test("the phone can ask who is receiving: the first receiver's Origin, kept for the session", async () => {
+  const id = "A".repeat(22);
+  assert.deepEqual(route("GET", `/api/s/${id}/receiver`, false), { id, action: "receiver" });
+  assert.equal(route("POST", `/api/s/${id}/receiver`, false).action, "bad_method");
+
+  const box = new Mailbox();
+  assert.equal(box.receiver().status, 404, "nobody waiting yet");
+  const first = fakeSocket();
+  const handlers = await box.attachSocket(first, "chrome-extension://lakdmlaodafbajkgleggmnelbdacglmm");
+  assert.deepEqual(box.receiver(), { status: 200, body: { origin: "chrome-extension://lakdmlaodafbajkgleggmnelbdacglmm" } });
+  // A reconnect from somewhere else (someone who saw the QR) doesn't change what the phone is told.
+  handlers.close(1006);
+  await box.attachSocket(fakeSocket(), "https://evil.example");
+  assert.equal(box.receiver().body.origin, "chrome-extension://lakdmlaodafbajkgleggmnelbdacglmm");
+  box.deliver(MESSAGE);
+  assert.equal(box.receiver().status, 410, "over once delivered");
+
+  const polled = new Mailbox();
+  const poll = polled.wait(50, "https://shop.example");
+  assert.equal(polled.receiver().body.origin, "https://shop.example");
+  await poll;
+
+  const app = new Mailbox();
+  await app.attachSocket(fakeSocket(), undefined);
+  assert.equal(app.receiver().body.origin, null, "apps and devices send no Origin");
+});
+
+test("only plain origins are stored", () => {
+  assert.equal(cleanOrigin("https://shop.example"), "https://shop.example");
+  assert.equal(cleanOrigin("http://localhost:8787"), "http://localhost:8787");
+  assert.equal(cleanOrigin("moz-extension://1b2c3d4e-0000-4000-8000-123456789abc"), "moz-extension://1b2c3d4e-0000-4000-8000-123456789abc");
+  assert.equal(cleanOrigin("null"), null);
+  assert.equal(cleanOrigin("https://x.example/path"), null);
+  assert.equal(cleanOrigin("https://x.example<script>"), null);
+  assert.equal(cleanOrigin(`https://${"a".repeat(300)}.example`), null);
+  assert.equal(cleanOrigin(undefined), null);
+});
+
+test("after a receiver connects with a token, only that token may reconnect, poll or cancel", async () => {
+  const { cleanToken } = await import("../relay/src/mailbox.js");
+  const token = "T".repeat(22);
+  assert.equal(cleanToken(token), token);
+  assert.equal(cleanToken("short"), null);
+
+  const box = new Mailbox();
+  const handlers = await box.attachSocket(fakeSocket(), "https://shop.example", token);
+  handlers.close(1006); // laptop slept
+  assert.equal(box.canAttach(null), false, "someone with only the session ID can't take the slot");
+  assert.equal((await box.attachSocket(fakeSocket(), null, "X".repeat(22))).error.status, 403);
+  assert.equal((await box.wait(10, null, null)).status, 403, "or collect the message by polling");
+  assert.equal(box.cancel(null).status, 403, "or cancel the session");
+  assert.equal(box.canAttach(token), true);
+  const back = fakeSocket();
+  assert.equal((await box.attachSocket(back, null, token)).error, undefined, "the real receiver gets back in");
+  assert.equal(box.deliver(MESSAGE).status, 200);
+  assert.deepEqual(back.sent, [MESSAGE]);
+
+  // Older receivers send no token: nothing is enforced, exactly as before.
+  const legacy = new Mailbox();
+  await legacy.attachSocket(fakeSocket(), null, undefined);
+  assert.equal(legacy.cancel(null).status, 200);
 });

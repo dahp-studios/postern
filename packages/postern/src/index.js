@@ -11,19 +11,24 @@
 import {
   ITEM_TYPES,
   LIMITS,
+  MAX_CODE_TRIES,
+  checkCode,
   SESSION_TTL_MS,
   buildLink,
   createReceiver,
+  toBase64Url,
   decodeOfflinePayload,
   fileAsText,
+  isRiskyFile,
   isSafeUrl,
   withoutTrailingSlash,
 } from "../../../shared/protocol.js";
 
-export { ITEM_TYPES, LIMITS, fileAsText, isSafeUrl };
+export { ITEM_TYPES, LIMITS, MAX_CODE_TRIES, checkCode, fileAsText, isRiskyFile, isSafeUrl };
 export { drawQr } from "../../../shared/qr.js";
 
 export const DEFAULT_SERVER = "https://postern.dahp.io";
+const isLocalHost = (host) => host === "localhost" || host === "127.0.0.1" || host === "[::1]";
 const PING_MS = 20_000;
 const RETRY_MS = 2_000;
 const MAX_RETRY_MS = 15_000;
@@ -48,14 +53,21 @@ export class PosternError extends Error {
  * @param {"auto" | "websocket" | "poll"} [options.transport]
  * @param {(status: "connecting" | "waiting" | "offline") => void} [options.onStatus]
  * @param {AbortSignal} [options.signal]  aborting cancels the session
+ * @param {boolean} [options.allowInsecure]  allow a plain-http relay that isn't on this machine (testing only)
  */
-export async function receive({ server = DEFAULT_SERVER, types, transport = "auto", onStatus, signal } = {}) {
+export async function receive({ server = DEFAULT_SERVER, types, transport = "auto", onStatus, signal, allowInsecure = false } = {}) {
   if (typeof server !== "string" || !/^https?:\/\/[^/?#]+/.test(server)) throw new TypeError("server must be an http(s) URL");
+  // Over plain http, anyone on the network could change the phone page and read what's typed into it.
+  if (server.startsWith("http:") && !allowInsecure && !isLocalHost(new URL(server).hostname)) {
+    throw new TypeError("server must use https:// (plain http only for localhost, or pass allowInsecure: true for testing)");
+  }
   server = withoutTrailingSlash(server);
   const receiver = await createReceiver();
   const { sessionId } = receiver;
   const expiresAt = Date.now() + SESSION_TTL_MS;
   const api = `${server}/api/s/${sessionId}`;
+  // Proves to the relay that reconnects, polls and cancels come from this receiver. Not in the QR code.
+  const auth = `?t=${toBase64Url(crypto.getRandomValues(new Uint8Array(16)))}`;
 
   let finished = false;
   let resolveResult;
@@ -110,7 +122,7 @@ export async function receive({ server = DEFAULT_SERVER, types, transport = "aut
   function cancel() {
     if (finished) return;
     if (socket) socket.close(CANCELLED, "cancelled");
-    else fetch(api, { method: "DELETE" }).catch(() => {});
+    else fetch(`${api}${auth}`, { method: "DELETE" }).catch(() => {});
     fail(new PosternError("cancelled", "Cancelled."));
   }
   const onAbort = () => cancel();
@@ -119,7 +131,7 @@ export async function receive({ server = DEFAULT_SERVER, types, transport = "aut
   // --- WebSocket transport -----------------------------------------------------------------
   function connectSocket(onNeverOpened) {
     setStatus("connecting");
-    const ws = new WebSocket(`${api.replace(/^http/, "ws")}`);
+    const ws = new WebSocket(`${api.replace(/^http/, "ws")}${auth}`);
     socket = ws;
     let opened = false;
     ws.addEventListener("open", () => {
@@ -161,7 +173,7 @@ export async function receive({ server = DEFAULT_SERVER, types, transport = "aut
     while (!finished && Date.now() < expiresAt) {
       pollAbort = new AbortController();
       try {
-        const request = fetch(`${api}/wait`, { signal: pollAbort.signal, cache: "no-store" });
+        const request = fetch(`${api}/wait${auth}`, { signal: pollAbort.signal, cache: "no-store" });
         // A poll only answers when it ends; while it's open, the relay counts us as waiting.
         // An unreachable server fails it quickly instead.
         setTimeout(() => !finished && status !== "offline" && setStatus("waiting"), 300);

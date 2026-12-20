@@ -43,6 +43,7 @@
     </section>
 
     <section id="send" hidden>
+      <p id="receiver" class="receiver" hidden></p>
       <p class="hint">It's encrypted on this phone. Only the laptop that showed the QR code can read it.</p>
 
       <div class="types" role="tablist" aria-label="What to send">
@@ -95,16 +96,16 @@
     <section id="offline" hidden>
       <p>On the laptop, click <b>Scan phone's QR</b> in Postern and hold this screen up to the camera.</p>
       <canvas id="offline-qr" class="qr" role="img" aria-label="Encrypted message as a QR code"></canvas>
-      <p class="hint small">The code holds the encrypted message. Only your laptop can open it. Check that the laptop then shows:</p>
+      <p class="hint small">The code holds the encrypted message. Only your laptop can open it. When the laptop asks, type this code there:</p>
       <p id="offline-code" class="code"></p>
       <button type="button" id="offline-back">Back</button>
     </section>
 
     <section id="done" hidden>
-      <p>Sent. Check that your laptop shows this code:</p>
+      <p>Sent. Type this code on your laptop when it asks:</p>
       <p id="code" class="code" aria-live="polite"></p>
       <p id="done-queued" class="hint" hidden>Your laptop is reconnecting. It gets the message as soon as it's back, within 2 minutes.</p>
-      <p class="hint">If the codes don't match, discard it on the laptop. Only send to screens you trust.</p>
+      <p class="hint">It proves to the laptop that this came from you. Only send to screens you trust.</p>
     </section>
 
     <div id="error-box">

@@ -1,16 +1,17 @@
 // The popup only shows the session; the background worker holds it. Closing the popup
 // (Chrome does that whenever you click elsewhere) loses nothing.
 
-import { fileAsText, isSafeUrl } from "../../shared/protocol.js";
+import { fileAsText, isRiskyFile, isSafeUrl, MAX_CODE_TRIES } from "../../shared/protocol.js";
 import { drawQr } from "../../shared/qr.js";
-import { getState, onStateChange, unpackItem } from "./session.js";
+import { getState, onStateChange, unpackItem, verifyCode } from "./session.js";
 import { getServerInfo } from "./settings.js";
-import { fillFocused, hasFillableFocus, runInFrames } from "./fill.js";
+import { fillFocused, firstInFrames, hasFillableFocus, runInFrames } from "./fill.js";
 
 const $ = (id) => document.getElementById(id);
 
 let tab = null;
 let canFill = false;
+let fieldType = null; // the focused field's type, when one can be filled
 let shownLink = null;
 let shownReceived = null;
 let timer = null;
@@ -62,8 +63,12 @@ async function finish() {
   window.close();
 }
 
-/** Build the action buttons for what arrived. Everything from the phone is shown with textContent only. */
-function renderReceived(item, code) {
+/**
+ * Build the action buttons for what arrived. Everything from the phone is shown with textContent only.
+ * Until the user has typed the code their phone shows (verified), only Discard is offered: someone
+ * who saw the QR code could have sent this instead of the user's phone.
+ */
+function renderReceived(item, { verified, tries = 0 }) {
   const actions = [];
   const keepHint = "Click into the field, then open Postern again. It's kept until the timer runs out.";
 
@@ -110,34 +115,44 @@ function renderReceived(item, code) {
   } else if (item.type === "file") {
     title = `File: ${item.name} · ${formatSize(item.bytes.length)}`;
     const text = fileAsText(item);
-    if (text !== null) preview = text.length > 2000 ? `${text.slice(0, 2000)}…` : text;
-    actions.push(["Save file", (button) => {
-      const url = URL.createObjectURL(new Blob([item.bytes], { type: item.mime }));
+    const risky = isRiskyFile(item.name);
+    if (risky) preview = `${item.name} is a program or a file that can run code when opened. Save it only if you sent it yourself and expected it.`;
+    else if (text !== null) preview = text.length > 2000 ? `${text.slice(0, 2000)}…` : text;
+    actions.push([risky ? "Save anyway" : "Save file", (button) => {
+      // A risky file is saved as plain bytes, so the browser doesn't treat it as a page or program type.
+      const url = URL.createObjectURL(new Blob([item.bytes], { type: risky ? "application/octet-stream" : item.mime }));
       const a = Object.assign(document.createElement("a"), { href: url, download: item.name });
       a.click();
       setTimeout(() => URL.revokeObjectURL(url), 60_000);
       button.textContent = "Saved to Downloads";
       button.disabled = true;
-    }, true]);
+    }, !risky]);
     if (text !== null && canFill) actions.push(["Fill field", fill(text), false]);
   } else {
     title = "Received something Postern can't use";
   }
 
   // Say where a fill goes, so a password never lands on a site the user didn't expect.
-  const fillsHere = actions.some(([label]) => label.startsWith("Fill"));
+  const fillsHere = verified && actions.some(([label]) => label.startsWith("Fill"));
   const host = fillsHere ? hostOf(tab?.url) : null;
-  $("target").textContent = host ? `Fill puts it into the selected field on ${host}.` : "";
+  // A password in a plain text or search field shows on screen, and some sites record what's typed there.
+  const visible = item.type === "password" && fieldType && fieldType !== "password" ? " That isn't a password field, so the password will show there." : "";
+  $("target").textContent = host ? `Fill puts it into the selected field on ${host}.${visible}` : "";
   $("target").hidden = !host;
 
   $("received-title").textContent = title;
   $("preview").textContent = preview ?? "";
   $("preview").hidden = preview === null;
-  $("code").textContent = code;
+  $("verify").hidden = verified;
+  $("verified").hidden = !verified;
+  if (!verified) {
+    $("code-input").value = "";
+    setCodeHelp(tries ? triesLeftText(tries) : "It proves this came from your phone.", tries > 0);
+  }
 
   const container = $("actions");
   container.replaceChildren();
-  for (const [label, handler, primary] of actions) {
+  for (const [label, handler, primary] of verified ? actions : []) {
     const button = document.createElement("button");
     button.textContent = label;
     button.dataset.action = label;
@@ -155,8 +170,48 @@ function renderReceived(item, code) {
   container.append(discard);
 
   show("received");
-  container.querySelector("button")?.focus();
+  if (verified) container.querySelector("button")?.focus();
+  else $("code-input").focus();
 }
+
+function setCodeHelp(text, error) {
+  $("code-help").textContent = text;
+  $("code-help").classList.toggle("error", error);
+}
+
+function triesLeftText(tries) {
+  const left = MAX_CODE_TRIES - tries;
+  return `That doesn't match your phone. ${left} ${left === 1 ? "try" : "tries"} left.`;
+}
+
+// The code is checked as soon as 4 digits are typed (Enter works too).
+let checking = false;
+async function submitCode() {
+  const input = $("code-input");
+  const typed = input.value.replace(/\D/g, "");
+  if (typed.length !== 4 || checking) return;
+  checking = true;
+  try {
+    // "ok" and "locked" change the session, which re-renders the popup.
+    if ((await verifyCode(typed)) === "wrong") {
+      const { tries } = await getState();
+      input.value = "";
+      setCodeHelp(triesLeftText(tries), true);
+    }
+  } finally {
+    checking = false;
+  }
+}
+$("code-input").addEventListener("input", () => {
+  const input = $("code-input");
+  const digits = input.value.replace(/\D/g, "").slice(0, 4);
+  if (input.value !== digits) input.value = digits;
+  if (digits.length === 4) submitCode();
+});
+$("verify").addEventListener("submit", (event) => {
+  event.preventDefault();
+  submitCode();
+});
 
 const STATUS = {
   connecting: "Connecting…",
@@ -172,6 +227,7 @@ function render(state) {
       $("qr").dataset.link = state.link; // read by the browser test
       shownLink = state.link;
     }
+    $("host-hint").textContent = `Your phone should open ${hostOf(state.server)}. If it shows another address, don't send.`;
     $("status").textContent = STATUS[state.connection] ?? "";
     $("offline-hint").hidden = state.connection !== "offline";
     $("no-field").hidden = canFill;
@@ -179,10 +235,11 @@ function render(state) {
     show("waiting");
   } else if (state.phase === "received") {
     countdown(state.expiresAt, (t) => ($("received-timer").textContent = `Discarded automatically in ${t}.`));
-    const id = `${state.code}:${state.expiresAt}`;
-    if (shownReceived === id) return; // keep button states such as "Saved to Downloads"
+    // Re-render only when something the user sees changes, to keep button states such as "Saved to Downloads".
+    const id = `${state.code}:${state.expiresAt}:${Boolean(state.verified)}:${state.tries ?? 0}`;
+    if (shownReceived === id) return;
     shownReceived = id;
-    renderReceived(unpackItem(state.item), state.code);
+    renderReceived(unpackItem(state.item), state);
   } else {
     clearInterval(timer);
     shownLink = shownReceived = null;
@@ -196,7 +253,8 @@ function render(state) {
 async function init() {
   tab = await getTargetTab();
   try {
-    canFill = await runInFrames(tab.id, hasFillableFocus, []);
+    fieldType = await firstInFrames(tab.id, hasFillableFocus, []);
+    canFill = Boolean(fieldType);
   } catch {
     // chrome:// pages, the Web Store, etc. don't allow scripts; links and files still work
   }

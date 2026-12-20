@@ -2,7 +2,7 @@
 
 import { decodeOfflinePayload } from "../../shared/protocol.js";
 import { cameraError, startScanner } from "../../shared/scanner.js";
-import { acceptMessage, getState } from "./session.js";
+import { getState } from "./session.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -17,10 +17,10 @@ async function handle(text) {
     say("That isn't a Postern code. On the phone, tap No internet? Show as QR and hold that code up.", { error: true });
     return true; // keep scanning
   }
-  try {
-    await acceptMessage(payload.message, payload.sessionId);
-  } catch (err) {
-    say(err.message, { error: true });
+  // The background worker decrypts it, so it can't race a message arriving from the relay.
+  const reply = await chrome.runtime.sendMessage({ cmd: "offline", text });
+  if (reply?.error) {
+    say(reply.error, { error: true });
     return false;
   }
 

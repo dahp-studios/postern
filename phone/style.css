@@ -80,6 +80,23 @@ button:disabled { opacity: 0.6; cursor: default; }
   margin: 1rem 0;
 }
 .error { color: var(--error); font-weight: 600; }
+.code-input {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 12rem;
+  margin: 0.4rem auto 0;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--text);
+  font: 700 2rem/1.2 ui-monospace, SFMono-Regular, Menlo, monospace;
+  letter-spacing: 0.4em;
+  text-align: center;
+}
+#verify { margin: 1rem 0; text-align: center; }
+#verify .error { font-weight: 600; }
 .visually-hidden {
   position: absolute;
   width: 1px; height: 1px;
@@ -208,3 +225,6 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0
 .article .cta a { display: inline-block; padding: 0.6rem 1rem; border-radius: 8px; border: 1px solid var(--border); text-decoration: none; font-weight: 600; }
 .article .cta a.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
 #computer .hint a { color: var(--accent); }
+
+.receiver { margin: 0 0 0.75rem; padding: 0.6rem 0.75rem; border: 1px solid var(--border); border-radius: 8px; }
+.receiver.website { border-color: var(--error); }

@@ -60,7 +60,11 @@ export function fromBase64Url(str) {
   }
   const b64 = str.replace(/-/g, "+").replace(/_/g, "/");
   const bin = atob(b64 + "=".repeat((4 - (b64.length % 4)) % 4));
-  return Uint8Array.from(bin, (c) => c.charCodeAt(0));
+  const bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0));
+  // Only the one canonical spelling: the unused low bits of the last character must be zero, so two
+  // different strings can never stand for the same bytes.
+  if (toBase64Url(bytes) !== str) throw new Error("Invalid base64url");
+  return bytes;
 }
 
 export function isValidSessionId(id) {
@@ -116,6 +120,20 @@ export function validateItem(item) {
   return { type: item.type, text };
 }
 
+// Programs, installers, scripts, shortcuts and documents that run code when opened (Windows, macOS,
+// Linux), plus web pages and SVG, which run scripts if opened from disk.
+const RISKY_EXTENSIONS = new Set(
+  ("exe msi msix appx bat cmd com scr pif cpl msc lnk url hta vbs vbe js jse wsf wsh ps1 psm1 reg jar " +
+    "app dmg pkg mpkg command tool workflow scpt terminal sh bash zsh run apk deb rpm appimage desktop " +
+    "html htm xhtml shtml mht mhtml svg iso img vhd vhdx docm dotm xlsm xltm pptm potm chm").split(" "),
+);
+
+/** True for a file that could run code when opened, so receivers warn before saving it. */
+export function isRiskyFile(name) {
+  const match = /\.([A-Za-z0-9]+)$/.exec(String(name ?? ""));
+  return match !== null && RISKY_EXTENSIONS.has(match[1].toLowerCase());
+}
+
 /** Text-like files (JSON, plain text, CSV…) can be filled into a field as well as saved. */
 export function fileAsText(item) {
   if (item.type !== "file") return null;
@@ -126,6 +144,22 @@ export function fileAsText(item) {
   } catch {
     return null; // not valid UTF-8 after all
   }
+}
+
+/** Wrong tries allowed when typing the phone's code, before what arrived is discarded. */
+export const MAX_CODE_TRIES = 3;
+
+/**
+ * Check a code the user typed against the one decrypted with the item. The receiver never shows its
+ * own code: the user copies it from the phone. Someone who saw the QR code and sent first can't
+ * make it match, because the real phone then shows no code at all (the relay refused it).
+ * Returns "ok", "wrong" (try again) or "locked" (too many wrong tries: discard the item).
+ * `triesSoFar` is the number of wrong tries before this one.
+ */
+export function checkCode(typed, code, triesSoFar = 0) {
+  if (triesSoFar >= MAX_CODE_TRIES) return "locked";
+  if (String(typed ?? "").replace(/\D/g, "") === code) return "ok";
+  return triesSoFar + 1 >= MAX_CODE_TRIES ? "locked" : "wrong";
 }
 
 function aadFor(sessionId) {

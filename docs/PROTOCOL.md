@@ -12,7 +12,7 @@ This document is enough to write a compatible sender, receiver or relay in any l
 3. The sender scans the QR, encrypts the item to the receiver's public key with HPKE, and posts the
    ciphertext to the relay.
 4. The relay hands the ciphertext to the receiver and forgets it.
-5. Both sides derive a 4-digit confirmation code; the user checks they match.
+5. Both sides derive a 4-digit confirmation code; the user types the phone's code on the receiver.
 
 Without internet, step 3 can instead show the ciphertext as a second QR code that the receiver
 scans with its camera (section 7).
@@ -85,18 +85,26 @@ QR code could encrypt anything:
 ```
 
 Receivers reject `v` other than the number 1, an `enc` that isn't 32 bytes, and ciphertext over
-512 KB.
+512 KB. All base64url fields must use the canonical encoding (the unused low bits of the last
+character are zero), so each value has exactly one spelling.
 
 ## 6. Relay API
 
 All under `https://<relay>/api/s/<session id>`. Responses are JSON. The API sends
 `Access-Control-Allow-Origin: *` and uses no cookies or credentials.
 
+**Receiver token.** A receiver should add `?t=<token>` to its WebSocket, `…/wait` and `DELETE`
+requests: 16 random bytes, base64url (22 characters), made per session and never put in the QR link.
+The relay remembers the first receiver's token and then refuses (`403`) receiver requests without
+it, so someone who only saw the QR code can't take the receiver's place during a reconnect, collect
+the message or cancel. A first receiver without a token (older clients) gets the old behaviour.
+
 | Request | Side | Responses |
 |---|---|---|
 | `GET` with WebSocket upgrade | receiver | `101`, then the message arrives as one text frame; `409` if another receiver is connected or the session is over. Send the text `ping` on connecting and every 20 s; the relay answers `pong`. |
 | `GET …/wait` | receiver | Long polling. `200` with the message as the body; `204` after 25 s with nothing (ask again); `409` if a WebSocket receiver is connected; `410` if the session is over. |
 | `DELETE` | receiver | Cancel: `200`. The session ends; a waiting poll gets `410`. |
+| `GET …/receiver` | sender | `200` `{"origin": "<the receiver's Origin header>" \| null}`, so the sender can show who is receiving (`null`: an app or device that sends none); `404` no receiver yet; `410` the session is over. The origin is the first receiver's and doesn't change on reconnects. |
 | `POST` with the message as the body | sender | `200` delivered; `202` queued because the receiver is between connections (it gets it when it's back); `404` no receiver has connected yet; `410` the session is over (used, cancelled or expired); `400` malformed; `413` over 768 KB; `429` rate limited. |
 
 **Lifetime.** A session lasts 2 minutes from the receiver's first connection, then the relay closes
@@ -104,7 +112,7 @@ it (a WebSocket closes with code `4000`). It takes one message. The receiver may
 (WebSocket or poll) as long as the session lasts. Closing the WebSocket with code `4001` cancels,
 like `DELETE`.
 
-**What a relay stores.** Only the pending ciphertext, in memory, until it's delivered or the
+**What a relay stores.** Only the pending ciphertext and the receiver's Origin header, in memory, until it's delivered or the
 session ends. It may use the client IP for rate limiting (postern.dahp.io: 30 API requests a minute
 per IP) and must not log contents.
 
@@ -126,8 +134,12 @@ characters of text.
   can't read or change them: AES-GCM rejects any change, and the session ID in `aad` stops replay
   into another session.
 - Someone who photographs the QR code can send their own message first. The confirmation code
-  exposes this: theirs won't match the user's phone. A receiver must show the code before the item
-  is used.
+  stops this: a receiver must not show its own code, but ask the user to type the code the phone
+  shows, and use nothing until it matches (Postern allows 3 tries, then discards). If someone else
+  sent first, the real phone's send is refused (`410`) and it shows no code to type.
+- Anyone with the session ID can ask `…/receiver`, so someone who saw the QR code can learn which
+  website or extension is waiting. Browsers set `Origin` themselves, so a web page can't claim to be
+  an extension; a non-browser client can claim anything.
 - The padding hides the exact length of short items.
 - A sender web page is code served by the relay's host; a native sender app removes that trust.
 

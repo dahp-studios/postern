@@ -1,0 +1,34 @@
+# Tests on every pull request and every push to main: unit, attack and RFC 9180 vector tests, the
+# store build, and the end-to-end suite against the self-hosted relay (the same session logic as
+# the Cloudflare one). Make "CI / test" a required check in the main ruleset.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: npm ci --ignore-scripts
+      - run: npm test
+      - name: Store build
+        run: npm run build:release
+      - name: End-to-end against the self-hosted relay
+        run: |
+          (cd selfhost && npm ci --ignore-scripts --omit=dev)
+          RATE_LIMIT=0 node selfhost/server.mjs &
+          for i in $(seq 1 30); do curl -sf http://localhost:8790/healthz && break; sleep 1; done
+          PT_SERVER=http://localhost:8790 node test/e2e.mjs

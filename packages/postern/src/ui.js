@@ -11,7 +11,7 @@
 // The dialog lives in a shadow root, so the site's CSS can't break it and it can't affect the site.
 // Restyle it with CSS custom properties on the page: --postern-accent, --postern-radius, --postern-font.
 
-import { DEFAULT_SERVER, drawQr, fileAsText, fill, isSafeUrl, receive } from "./index.js";
+import { DEFAULT_SERVER, MAX_CODE_TRIES, checkCode, drawQr, fileAsText, fill, isSafeUrl, receive } from "./index.js";
 import { withoutTrailingSlash } from "../../../shared/protocol.js";
 
 export { fill };
@@ -45,7 +45,12 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .what { font-weight: 600; overflow-wrap: anywhere; }
 .preview { max-height: 120px; overflow: auto; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--soft);
   font: 12.5px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
-.code { font: 700 34px/1.2 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: 0.3em; text-align: center; }
+.verify { display: grid; gap: 6px; justify-items: center; }
+.code-label { font-weight: 600; font-size: 14px; }
+.code-input { box-sizing: border-box; width: 11rem; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--soft); color: inherit;
+  font: 700 28px/1.2 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: 0.4em; text-align: center; }
+.code-input:focus { outline: 2px solid var(--accent); outline-offset: 2px; }
+.code-help.error { color: #c0262d; font-weight: 600; }
 .actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
 .link { border: 0; background: none; color: var(--accent); padding: 4px; font-size: 13px; text-decoration: underline; justify-self: center; }
@@ -61,6 +66,7 @@ const TEMPLATE = `
     <section class="waiting">
       <canvas class="qr" role="img" aria-label="QR code to scan with your phone"></canvas>
       <p class="status" role="status">Connecting…</p>
+      <p class="hint host-hint"></p>
       <p class="hint">Scan with your phone's camera. It's encrypted on the phone and only this page can read it.</p>
       <button class="link scan" type="button" hidden>Phone offline? Scan its QR code</button>
     </section>
@@ -72,9 +78,12 @@ const TEMPLATE = `
     <section class="received" hidden>
       <p class="what"></p>
       <div class="preview" hidden></div>
-      <p class="hint">Does your phone show this code? Only continue if it matches.</p>
-      <p class="code"></p>
-      <div class="actions"><button class="primary use" type="button">Use it</button><button class="discard" type="button">Discard</button></div>
+      <form class="verify" autocomplete="off" novalidate>
+        <label class="code-label" for="code-input">Type the code your phone shows:</label>
+        <input id="code-input" class="code-input" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" placeholder="····" aria-describedby="code-help" spellcheck="false">
+        <p id="code-help" class="hint code-help" role="status">It proves this came from your phone.</p>
+      </form>
+      <div class="actions"><button class="primary use" type="button" hidden>Use it</button><button class="discard" type="button">Discard</button></div>
     </section>
     <section class="message" hidden>
       <p class="message-text"></p>
@@ -175,7 +184,11 @@ export function open({ server = DEFAULT_SERVER, types, title, scanner } = {}) {
       $(".status").textContent = STATUS.connecting;
       $(".scan").hidden = !scanner;
       try {
-        session = await receive({ server, types, onStatus: (s) => ($(".status").textContent = STATUS[s] ?? "") });
+        // A relay at this page's own origin may be plain http (local development): the page is no safer.
+        const relay = new URL(server, location.href);
+        const sameOrigin = relay.origin === location.origin;
+        $(".host-hint").textContent = `Your phone should open ${relay.host}. If it shows another address, don't send.`;
+        session = await receive({ server, types, allowInsecure: sameOrigin, onStatus: (s) => ($(".status").textContent = STATUS[s] ?? "") });
       } catch {
         return message("Postern couldn't start here. This page needs a secure (https) connection.");
       }
@@ -208,9 +221,46 @@ export function open({ server = DEFAULT_SERVER, types, title, scanner } = {}) {
       $(".what").textContent = what;
       $(".preview").textContent = preview ?? "";
       $(".preview").hidden = preview === null;
-      $(".code").textContent = code;
+      // "Use it" appears only after the user types the code their phone shows: someone who saw the
+      // QR code could have sent this instead. The dialog never shows its own code.
+      let tries = 0;
+      const help = (text, error) => {
+        $(".code-help").textContent = text;
+        $(".code-help").classList.toggle("error", error);
+      };
+      const input = $(".code-input");
+      input.value = "";
+      $(".verify").hidden = false;
+      $(".use").hidden = true;
+      help("It proves this came from your phone.", false);
+      const check = () => {
+        const typed = input.value.replace(/\D/g, "");
+        if (typed.length !== 4) return;
+        const result = checkCode(typed, code, tries);
+        if (result === "ok") {
+          $(".verify").hidden = true;
+          $(".use").hidden = false;
+          $(".use").focus();
+        } else if (result === "locked") {
+          message("The code didn't match, so what arrived was discarded. If your phone said the QR code was already used, someone else may have seen it.");
+        } else {
+          tries += 1;
+          const left = MAX_CODE_TRIES - tries;
+          input.value = "";
+          help(`That doesn't match your phone. ${left} ${left === 1 ? "try" : "tries"} left.`, true);
+        }
+      };
+      input.oninput = () => {
+        const digits = input.value.replace(/\D/g, "").slice(0, 4);
+        if (input.value !== digits) input.value = digits;
+        if (digits.length === 4) check();
+      };
+      $(".verify").onsubmit = (event) => {
+        event.preventDefault();
+        check();
+      };
       show("received");
-      $(".use").focus();
+      input.focus();
       $(".use").onclick = () => close({ item, code });
       $(".discard").onclick = () => close(null);
     }

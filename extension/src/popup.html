@@ -11,6 +11,7 @@
   <section id="waiting" hidden>
     <p>Scan with your phone's camera:</p>
     <canvas id="qr" role="img" aria-label="QR code to scan with your phone"></canvas>
+    <p id="host-hint" class="muted small"></p>
     <p class="muted"><span id="status">Connecting…</span> <span id="timer"></span></p>
     <p id="offline-hint" class="muted small" hidden>Your phone can still send: after scanning, tap <b>No internet? Show as QR</b>, then scan the phone's screen below.</p>
     <p id="no-field" class="muted small" hidden>No text field is selected. Links and files still work. To fill a password or text, click into the field first, then open Postern.</p>
@@ -23,8 +24,12 @@
   <section id="received" hidden>
     <p id="received-title" class="title"></p>
     <div id="preview" class="preview" hidden></div>
-    <p class="muted small">Does your phone show this code? Only continue if it matches.</p>
-    <p id="code" class="code"></p>
+    <form id="verify" class="verify" autocomplete="off" novalidate>
+      <label for="code-input">Type the code your phone shows:</label>
+      <input id="code-input" class="code-input" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" placeholder="····" aria-describedby="code-help" spellcheck="false">
+      <p id="code-help" class="muted small" role="status">It proves this came from your phone.</p>
+    </form>
+    <p id="verified" class="muted small" hidden>Code matches your phone.</p>
     <p id="target" class="muted small" hidden></p>
     <div id="actions" class="actions"></div>
     <p id="received-timer" class="muted small"></p>

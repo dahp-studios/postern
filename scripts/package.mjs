@@ -7,8 +7,11 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { requireReleasableTree, tagAndPush } from "./release-checks.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+// The store zips come from the working tree and the source zip from HEAD: they must be the same code.
+requireReleasableTree();
 const { version } = JSON.parse(readFileSync(join(root, "extension/manifest.json"), "utf8"));
 
 // Refuse to ship a build that points at a development server.
@@ -35,3 +38,4 @@ const source = join(out, `postern-source-${version}.zip`);
 rmSync(source, { force: true });
 execFileSync("git", ["archive", "--format=zip", `--output=${source}`, "HEAD"], { cwd: root, stdio: "inherit" });
 console.log(`Packaged dist/postern-source-${version}.zip (from the last commit)`);
+tagAndPush(`ext-v${version}`, `Browser extension ${version} store packages`);
