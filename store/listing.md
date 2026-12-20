@@ -24,7 +24,7 @@ What you can send:
 Private by design:
 • Encrypted on your phone with a one-time key that only your browser holds (HPKE, RFC 9180: X25519, HKDF-SHA256, AES-256-GCM)
 • The server only ever passes on ciphertext it can't read, holds nothing on disk, and forgets it within 2 minutes
-• You type a 4-digit code from your phone, so only what your phone sent can be used
+• To use what arrives, you type the 4-digit code shown on your phone, so something sent by anyone else can't be used by mistake
 • No accounts, no tracking, no analytics
 
 Easy:
@@ -61,7 +61,7 @@ https://postern.dahp.io/privacy
 https://postern.dahp.io/ · info@dahp.io
 
 ## Assets
-- Screenshots, 1280×800: `store/screenshots/` (scan, confirm code, filled).
+- Screenshots, 1280×800: `store/screenshots/` (scan, type the code, filled).
 - Small promo tile 440×280: `store/promo-small-440x280.png`.
 - Store icon 128×128: `store/store-icon-128.png` (96×96 artwork with transparent padding).
 - Marquee promo tile 1400×560: `store/promo-marquee-1400x560.png`.

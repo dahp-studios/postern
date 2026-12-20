@@ -1,4 +1,4 @@
-// Ready-made UI for websites: a dialog that shows the QR code and the confirmation code, and a
+// Ready-made UI for websites: a dialog that shows the QR code and asks for the phone's code, and a
 // <postern-button> that fills a field.
 //
 //   import { attach } from "@dahp/postern/ui";
