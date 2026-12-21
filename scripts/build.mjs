@@ -109,6 +109,9 @@ writeFileSync(
 
 // The blog: copied after the service worker list is made, so phones don't download it for offline use.
 cpSync(join(root, "phone/blog"), join(phoneOut, "blog"), { recursive: true });
+// The demo video page, likewise kept out of the offline cache.
+cpSync(join(root, "phone/demo.html"), join(phoneOut, "demo.html"));
+cpSync(join(root, "phone/demo"), join(phoneOut, "demo"), { recursive: true });
 
 // The script-tag builds, for anyone who wants them from this server rather than a CDN.
 mkdirSync(join(phoneOut, "sdk"), { recursive: true });
