@@ -21,14 +21,18 @@ self.addEventListener("activate", (event) => {
 self.addEventListener("fetch", (event) => {
   const url = new URL(event.request.url);
   if (event.request.method !== "GET" || url.origin !== location.origin || url.pathname.startsWith("/api/")) return;
+  // Partial requests (Safari asks for videos in byte ranges) go straight to the network:
+  // a 206 response can't be cached, and trying made the demo video fail on iPhone.
+  if (event.request.headers.has("Range")) return;
 
   event.respondWith(
     (async () => {
       try {
         const response = await fetch(event.request);
-        if (response.ok) {
+        if (response.status === 200) {
+          // A failed cache write mustn't turn a good response into an offline error.
           const cache = await caches.open(CACHE);
-          await cache.put(event.request, response.clone());
+          await cache.put(event.request, response.clone()).catch(() => {});
         }
         return response;
       } catch {
