@@ -49,19 +49,23 @@
     <p>Or place the button yourself with the web component, which works in React, Vue, Svelte and plain HTML:</p>
     <div class="code-block"><pre><code>&lt;input type="password" id="password"&gt;
 &lt;postern-button for="password"&gt;&lt;/postern-button&gt;</code></pre></div>
-    <p>To handle what arrives yourself (a file, for example), listen for the event and cancel the default fill:</p>
+    <p>To handle what arrives yourself (a file, for example), listen for the event and cancel the default fill. It fires only after the user has typed the code their phone shows, so <code>item</code> is safe to use:</p>
     <div class="code-block"><pre><code>button.addEventListener("postern-receive", (event) =&gt; {
   event.preventDefault();
   const { item, code } = event.detail; // item: { type, text } or { type: "file", name, mime, bytes }
 });</code></pre></div>
 
     <h2>Your own interface</h2>
-    <p><code>open()</code> shows the dialog and returns what the user confirmed. <code>receive()</code> has no interface at all, for TV apps, kiosks and custom designs: show <code>session.link</code> as a QR code and wait.</p>
-    <div class="code-block"><pre><code>import { receive, drawQr } from "@dahp/postern";
+    <p><code>open()</code> shows the dialog, asks for the phone's code and returns the item once it matches. <code>receive()</code> has no interface at all, for TV apps, kiosks and custom designs: show <code>session.link</code> as a QR code and wait.</p>
+    <div class="code-block"><pre><code>import { receive, drawQr, checkCode } from "@dahp/postern";
 
 const session = await receive({ types: ["password", "text"] });
 drawQr(canvas, session.link);
-const { item, code } = await session.result; // show code; use item once the user confirms</code></pre></div>
+const { item, code } = await session.result;
+// Don't show `code`. Ask the user to type the code their phone shows, then:
+checkCode(typed, code, wrongTriesSoFar);
+// "ok": use item · "wrong": ask again · "locked" (3 wrong tries): discard it</code></pre></div>
+    <p>Why: anyone who saw the QR code can send something first. Their message comes with a different code, so it never matches the one on the user's phone.</p>
 
     <div class="table-wrap">
       <table>
@@ -72,6 +76,7 @@ const { item, code } = await session.result; // show code; use item once the use
           <tr><td><code>transport</code></td><td><code>websocket</code>, <code>poll</code> (plain HTTP) or <code>auto</code></td><td><code>auto</code></td></tr>
           <tr><td><code>scanner</code></td><td>Offline mode: pass <code>startScanner</code> from <code>@dahp/postern/scanner</code></td><td>Off</td></tr>
           <tr><td><code>signal</code></td><td>An AbortSignal that cancels the session</td><td>None</td></tr>
+          <tr><td><code>allowInsecure</code></td><td>Allow a plain <code>http://</code> relay that isn't on this machine. For testing only: over http, anyone on the network could change the phone page.</td><td><code>false</code> (http only for <code>localhost</code>)</td></tr>
         </tbody>
       </table>
     </div>
@@ -90,11 +95,12 @@ const { item, code } = await session.result; // show code; use item once the use
           <tr><td><code>GET /api/s/{id}</code> (WebSocket)</td><td>Receiver</td><td>Waits for the message. Send <code>ping</code> every 20 s; the relay answers <code>pong</code>.</td></tr>
           <tr><td><code>GET /api/s/{id}/wait</code></td><td>Receiver</td><td>Long polling: <b>200</b> with the message, <b>204</b> after 25 s (ask again), <b>410</b> expired or used</td></tr>
           <tr><td><code>DELETE /api/s/{id}</code></td><td>Receiver</td><td>Cancels the session</td></tr>
+          <tr><td><code>GET /api/s/{id}/receiver</code></td><td>Phone</td><td><b>200</b> <code>{"origin": …}</code>, the receiver's Origin (or <code>null</code> for an app), so the phone can say who it's sending to; <b>404</b> no receiver yet; <b>410</b> closed</td></tr>
           <tr><td><code>POST /api/s/{id}</code></td><td>Phone</td><td>Body <code>{"v":1,"enc":"…","ct":"…"}</code>. <b>200</b> delivered, <b>202</b> queued for a reconnecting receiver, <b>404</b> nobody waiting, <b>410</b> closed</td></tr>
         </tbody>
       </table>
     </div>
-    <p>The QR code holds <code>https://postern.dahp.io/#v=1&amp;id={session id}&amp;k={public key}</code>, optionally <code>&amp;t=password,text</code>. Encryption is HPKE base mode with DHKEM(X25519, HKDF-SHA256), HKDF-SHA256 and AES-256-GCM, info <code>dahp postern v1</code>, associated data <code>v1:{session id}</code>. The full specification and test vectors are in the project's <code>docs/PROTOCOL.md</code>.</p>
+    <p>The QR code holds <code>https://postern.dahp.io/#v=1&amp;id={session id}&amp;k={public key}</code>, optionally <code>&amp;t=password,text</code>. Encryption is HPKE base mode with DHKEM(X25519, HKDF-SHA256), HKDF-SHA256 and AES-256-GCM, info <code>dahp postern v1</code>, associated data <code>v1:{session id}</code>. Receivers should add <code>?t={random token}</code> to the WebSocket, <code>/wait</code> and <code>DELETE</code> requests; the relay then refuses receiver requests without it, so someone who only saw the QR code can't collect the message or cancel. Both sides derive a 4-digit code (<code>Export("confirmation code", 4)</code>, as a big-endian number modulo 10000); the phone shows it, and the receiver must ask the user to type it before using the item. The full specification and test vectors are in the project's <code>docs/PROTOCOL.md</code>.</p>
 
     <h2>Self-host the relay</h2>
     <p>The relay only passes on ciphertext, but you can run your own. It's the same API and phone page:</p>
