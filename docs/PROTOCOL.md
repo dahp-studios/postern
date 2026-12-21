@@ -35,7 +35,8 @@ message, then the receiver must delete it.
 
 **Confirmation code:** `Export("confirmation code", 4)` on the HPKE context, read as a big-endian
 unsigned 32-bit integer, modulo 10000, written as 4 digits with leading zeros. The sender shows it
-after sending; the receiver shows it before the item is used.
+after sending. The receiver doesn't show its own code: it asks the user to type the code the phone
+shows, uses the item only if they match, and discards it after 3 wrong tries.
 
 ## 3. The QR link
 
