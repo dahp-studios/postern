@@ -12,6 +12,7 @@
 
 import { DurableObject } from "cloudflare:workers";
 import { API_HEADERS, MAX_BODY_BYTES, Mailbox, SESSION_TTL_MS, parseDelivery, route } from "./mailbox.js";
+import { withRange } from "./range.js";
 
 const TOO_LARGE = { status: 413, body: { error: "too_large" } };
 
@@ -52,7 +53,7 @@ export default {
       url.protocol = "https:";
       return new Response(null, { status: 301, headers: { Location: url.toString() } });
     }
-    if (!url.pathname.startsWith("/api/")) return env.ASSETS.fetch(request);
+    if (!url.pathname.startsWith("/api/")) return withRange(request, await env.ASSETS.fetch(request));
 
     const isUpgrade = request.headers.get("Upgrade") === "websocket";
     const target = route(request.method, url.pathname, isUpgrade);
